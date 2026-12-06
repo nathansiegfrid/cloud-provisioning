@@ -24,4 +24,4 @@ terraform init
 
 The login expires. Run `oci session refresh` to extend it, or `oci session authenticate` again once it's gone. Other `oci` commands need `--auth security_token`, or `export OCI_CLI_AUTH=security_token` in your shell profile.
 
-The state bucket only has to be created once. `scripts/create-state-bucket.sh` created it, and running it again only reapplies its settings: private, versioned, and kept in the Standard tier inside the Always Free 10 GB.
+The state bucket only has to be created once. `scripts/create-tfstate-bucket.sh` created it, and running it again only reapplies its settings: private, versioned, and kept in the Standard tier inside the Always Free 10 GB.

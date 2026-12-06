@@ -4,7 +4,7 @@
 # Safe to run again: an existing bucket only gets its settings enforced.
 #
 #   oci session authenticate --region ap-singapore-1 --profile-name DEFAULT
-#   scripts/create-state-bucket.sh
+#   scripts/create-tfstate-bucket.sh
 set -euo pipefail
 
 # The same login and bucket as backend.tf.
