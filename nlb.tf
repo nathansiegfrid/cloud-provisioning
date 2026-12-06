@@ -25,11 +25,6 @@ resource "oci_network_load_balancer_network_load_balancer" "public_gateway" {
   reserved_ips {
     id = oci_core_public_ip.nlb_public_gateway.id
   }
-
-  # Only read when the NLB is created; the imported NLB has none in its state.
-  lifecycle {
-    ignore_changes = [reserved_ips]
-  }
 }
 
 # Port 0 is any port: 80 goes to 80 and 443 to 443.
@@ -59,26 +54,11 @@ resource "oci_network_load_balancer_backend_set" "gateway" {
   }
 }
 
-data "oci_core_private_ips" "worker_sg13" {
-  subnet_id  = oci_core_subnet.public.id
-  ip_address = "10.1.0.149"
-}
+resource "oci_network_load_balancer_backend" "worker" {
+  for_each = local.workers
 
-data "oci_core_private_ips" "worker_sg14" {
-  subnet_id  = oci_core_subnet.public.id
-  ip_address = "10.1.0.146"
-}
-
-resource "oci_network_load_balancer_backend" "worker_sg13" {
   network_load_balancer_id = oci_network_load_balancer_network_load_balancer.public_gateway.id
   backend_set_name         = oci_network_load_balancer_backend_set.gateway.name
-  target_id                = data.oci_core_private_ips.worker_sg13.private_ips[0].id
-  port                     = 0
-}
-
-resource "oci_network_load_balancer_backend" "worker_sg14" {
-  network_load_balancer_id = oci_network_load_balancer_network_load_balancer.public_gateway.id
-  backend_set_name         = oci_network_load_balancer_backend_set.gateway.name
-  target_id                = data.oci_core_private_ips.worker_sg14.private_ips[0].id
+  target_id                = data.oci_core_private_ips.worker[each.key].private_ips[0].id
   port                     = 0
 }

@@ -1,13 +1,14 @@
 # The OCI workers. k8s-infra turns them into RKE2 nodes, reaching them by
-# their public IPs until WireGuard is up.
+# their public IPs until WireGuard is up. Private IPs end in the number in
+# the worker's name.
 locals {
   workers = {
-    "worker-sg13-oci" = { private_ip = "10.1.0.149", fault_domain = "FAULT-DOMAIN-3" }
-    "worker-sg14-oci" = { private_ip = "10.1.0.146", fault_domain = "FAULT-DOMAIN-1" }
+    "worker-sg13-oci" = { private_ip = "10.1.0.13", fault_domain = "FAULT-DOMAIN-2" }
+    "worker-sg14-oci" = { private_ip = "10.1.0.14", fault_domain = "FAULT-DOMAIN-3" }
   }
 
   # The Oracle Cloud Agent plugins to run. Every other plugin is disabled.
-  agent_plugins_enabled = ["Compute Instance Monitoring", "Compute Instance Run Command"]
+  agent_plugins_enabled = ["Compute Instance Monitoring"]
   # In the order the API returns them, so a plan shows no difference.
   agent_plugins = [
     "WebLogic Management Service",
@@ -32,11 +33,6 @@ data "oci_identity_availability_domains" "all" {
   compartment_id = local.compartment_id
 }
 
-data "oci_core_images" "oracle_linux" {
-  compartment_id = local.compartment_id
-  display_name   = "Oracle-Linux-9.8-aarch64-2026.11.20-0"
-}
-
 resource "oci_core_instance" "worker" {
   for_each = local.workers
 
@@ -54,29 +50,33 @@ resource "oci_core_instance" "worker" {
 
   # 100 GB each: the two use the whole 200 GB of free block storage.
   source_details {
-    source_type             = "image"
-    source_id               = data.oci_core_images.oracle_linux.images[0].id
+    source_type = "image"
+    # Oracle-Linux-9.8-aarch64-2026.11.20-0. A new image rebuilds the worker.
+    source_id               = "ocid1.image.oc1.ap-singapore-1.aaaaaaaane6tnpzfjkodupog5ljwg2pe6u2mlqugqnmfffskjmmnn3k36rha"
     boot_volume_size_in_gbs = 100
     boot_volume_vpus_per_gb = 10
   }
 
   create_vnic_details {
-    subnet_id        = oci_core_subnet.public.id
-    private_ip       = each.value.private_ip
-    hostname_label   = each.key
-    display_name     = each.key
-    nsg_ids          = [oci_core_network_security_group.gateway_node.id]
-    assign_public_ip = true
+    subnet_id      = oci_core_subnet.public.id
+    private_ip     = each.value.private_ip
+    hostname_label = each.key
+    display_name   = each.key
+    nsg_ids        = [oci_core_network_security_group.gateway_node.id]
+    # The reserved IP below replaces the ephemeral one.
+    assign_public_ip = false
   }
 
   # The provider's default user for k8s-infra's first connection.
   metadata = {
-    ssh_authorized_keys = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBMtOVpcJxiub8T3iGkaoNxnJjjQdr2x4U7rhLYs/qMK nathan@siegfrid.com"
+    ssh_authorized_keys = join("\n", [
+      "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIJRCi/RbK3luXPYr1JyiS9ungtWj1E/Z4NUbmeAPu2Rm nathan@siegfrid.com",
+      "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBMtOVpcJxiub8T3iGkaoNxnJjjQdr2x4U7rhLYs/qMK nathan@siegfrid.com",
+    ])
   }
 
-  launch_options {
-    is_pv_encryption_in_transit_enabled = true
-  }
+  # Encrypts traffic between the instance and its boot volume.
+  is_pv_encryption_in_transit_enabled = true
 
   instance_options {
     are_legacy_imds_endpoints_disabled = true
@@ -91,4 +91,22 @@ resource "oci_core_instance" "worker" {
       }
     }
   }
+}
+
+data "oci_core_private_ips" "worker" {
+  for_each = local.workers
+
+  subnet_id  = oci_core_subnet.public.id
+  ip_address = oci_core_instance.worker[each.key].private_ip
+}
+
+# Reserved, so a rebuilt worker keeps its public IP: k8s-infra's inventory
+# and every node's WireGuard peers use it.
+resource "oci_core_public_ip" "worker" {
+  for_each = local.workers
+
+  compartment_id = local.compartment_id
+  display_name   = "ip-${each.key}"
+  lifetime       = "RESERVED"
+  private_ip_id  = data.oci_core_private_ips.worker[each.key].private_ips[0].id
 }
