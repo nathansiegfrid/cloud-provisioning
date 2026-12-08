@@ -69,10 +69,13 @@ resource "oci_core_instance" "worker" {
 
   # The provider's default user for k8s-infra's first connection.
   metadata = {
-    ssh_authorized_keys = join("\n", [
-      "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIJRCi/RbK3luXPYr1JyiS9ungtWj1E/Z4NUbmeAPu2Rm nathan@siegfrid.com",
-      "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBMtOVpcJxiub8T3iGkaoNxnJjjQdr2x4U7rhLYs/qMK nathan@siegfrid.com",
-    ])
+    ssh_authorized_keys = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAICctQp9a2ewjXfXsPE9w3TrJOJB2snAIOLj1xAaX58Sv nathan@siegfrid.com"
+  }
+
+  # OCI can't change these keys after launch, and they're only for the first
+  # connection, on new instances. k8s-infra manages access from then on.
+  lifecycle {
+    ignore_changes = [metadata]
   }
 
   # Encrypts traffic between the instance and its boot volume.

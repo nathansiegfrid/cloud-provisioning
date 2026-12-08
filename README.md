@@ -36,9 +36,12 @@ The NLB doesn't preserve the client's IP so the workers' NSG can allow only the 
 - **Only the monitoring plugin** of Oracle Cloud Agent. OCI returns every plugin, so the code lists all of them, in the API's order, with the ones that run named in `agent_plugins_enabled`. A plugin OCI adds later shows up as a change in the plan.
 - **Encryption between the instance and its boot volume,** set at launch, which is the only time OCI reads it.
 
-### Nothing ignores changes
+### Almost nothing ignores changes
 
-The code doesn't hide differences with `ignore_changes`, so the plan always shows what Terraform would change. A field OCI only reads at creation, such as the image or the private IP, plans a rebuild when it changes, and the plan says so. The one exception is the NLB's public IP: the NLB assigns it to its own private IP, so the IP resource ignores that assignment.
+The code doesn't hide differences with `ignore_changes`, so the plan always shows what Terraform would change. A field OCI only reads at creation, such as the image or the private IP, plans a rebuild when it changes, and the plan says so. There are two exceptions:
+
+- **The NLB's public IP:** the NLB assigns it to its own private IP, so the IP resource ignores that assignment.
+- **The workers' SSH keys:** they only let k8s-infra make its first connection, and k8s-infra manages access from then on. Changing the admin key shouldn't rebuild the workers, so it only reaches new ones.
 
 ## Why Terraform, not OpenTofu
 
